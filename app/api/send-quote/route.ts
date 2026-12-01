@@ -2,7 +2,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
-import { checkIsBot, getHoneypotFieldName } from "@/lib/botDetection";
+import { checkIsBot } from "@/lib/botDetection";
+import { sendToCrm } from "@/lib/crmWebhook";
+import { SERVICES, formatSourcePage } from "@/lib/quoteForm";
 
 interface QuoteRequestBody {
   name: string;
@@ -12,9 +14,7 @@ interface QuoteRequestBody {
   phone: string;
   channels?: string;
   message?: string;
-  maintenanceType?: string;
   service?: string;
-  origem?: string;
   source_page?: string;
   utm_source?: string;
   utm_medium?: string;
@@ -27,46 +27,29 @@ interface QuoteRequestBody {
 function validateBody(body: QuoteRequestBody): string | null {
   if (!body.name || body.name.trim().length < 2)
     return "Nome deve ter pelo menos 2 caracteres.";
+  if (!body.company || body.company.trim().length < 2)
+    return "Informe o nome da empresa.";
   if (!body.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email))
     return "E-mail inválido.";
   const phoneDigits = (body.phone || "").replace(/\D/g, "");
   if (phoneDigits.length < 10 || phoneDigits.length > 15)
     return "Telefone inválido.";
+  if (!(SERVICES as readonly string[]).includes(body.service || ""))
+    return "Escolha o serviço de interesse.";
   return null;
 }
 
-const CHANNEL_LABELS: Record<string, string> = {
-  whatsapp_text:  "WhatsApp mensagem",
-  whatsapp_voice: "WhatsApp voz",
-  email:          "E-mail",
-  phone_call:     "Ligação telefônica",
-};
-
-const MAINTENANCE_LABELS: Record<string, string> = {
-  preventiva: "Manutenção Preventiva",
-  corretiva:  "Manutenção Corretiva",
-  preditiva:  "Manutenção Preditiva",
-};
-
-const SERVICE_LABELS: Record<string, string> = {
-  nr13:         "Inspeção NR-13",
-  manutencao:   "Manutenção & Calibração",
-  certificacao: "Certificação",
-  treinamento:  "Treinamentos",
-};
-
-function formatChannels(raw: string | undefined): string {
-  if (!raw) return "—";
-  return raw
-    .split(",")
-    .map(c => CHANNEL_LABELS[c.trim()] ?? c.trim())
-    .join(", ");
+/** O visitante escreve o que quiser nos campos: sem isto, viraria HTML dentro do e-mail. */
+function escapeHtml(value: string | undefined): string {
+  return (value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
-function formatMaintenance(raw: string | undefined): string {
-  if (!raw) return "—";
-  return MAINTENANCE_LABELS[raw.trim()] ?? raw.trim();
-}
+// Tempo máximo da função na Vercel, em segundos: dá folga para o CRM e o e-mail responderem.
+export const maxDuration = 30;
 
 export async function POST(req: NextRequest) {
   try {
@@ -134,10 +117,8 @@ export async function POST(req: NextRequest) {
       phone:           body.phone?.trim(),
       channels:        body.channels?.trim()        || "",
       message:         body.message?.trim()         || "",
-      maintenanceType: body.maintenanceType?.trim() || "",
       service:         body.service?.trim()         || "",
-      origem:          body.origem?.trim()          || "site",
-      source_page:     body.source_page?.trim()     || "",
+      source_page:     formatSourcePage(body.source_page, req.headers.get("referer")),
       utm_source:      body.utm_source?.trim()      || "",
       utm_medium:      body.utm_medium?.trim()      || "",
       utm_campaign:    body.utm_campaign?.trim()    || "",
@@ -160,21 +141,54 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    const channelsFormatted    = formatChannels(trimmed.channels);
-    const maintenanceFormatted = formatMaintenance(trimmed.maintenanceType);
-    const serviceFormatted     = trimmed.service || SERVICE_LABELS[trimmed.origem ?? ""] || trimmed.origem || "—";
-    const sourcePageFormatted  = trimmed.source_page || "—";
+    // ── 1. CRM (Fluo), pelo servidor ────────────────────────────────────────
+    // Vai primeiro e com a resposta conferida: se falhar, o e-mail interno avisa.
+    const crm = await sendToCrm(process.env.FLUO_WEBHOOK_ORCAMENTO, {
+      nome:            trimmed.name,
+      email:           trimmed.email,
+      telefone:        trimmed.phone,
+      empresa:         trimmed.company,
+      cargo:           trimmed.role,
+      servico:         trimmed.service,
+      canal_preferido: trimmed.channels,
+      mensagem:        trimmed.message,
+      pagina_origem:   trimmed.source_page,
+      utm_source:      trimmed.utm_source,
+      utm_medium:      trimmed.utm_medium,
+      utm_campaign:    trimmed.utm_campaign,
+      utm_term:        trimmed.utm_term,
+      utm_content:     trimmed.utm_content,
+    });
+    if (!crm.ok) console.error(`Formulário não entrou no CRM: ${crm.reason}`);
+
+    // ── 2. E-mails ──────────────────────────────────────────────────────────
+    const safe = {
+      name:         escapeHtml(trimmed.name),
+      company:      escapeHtml(trimmed.company),
+      role:         escapeHtml(trimmed.role),
+      email:        escapeHtml(trimmed.email),
+      phone:        escapeHtml(trimmed.phone),
+      message:      escapeHtml(trimmed.message),
+      channels:     escapeHtml(trimmed.channels) || "—",
+      service:      escapeHtml(trimmed.service),
+      source_page:  escapeHtml(trimmed.source_page),
+      utm_source:   escapeHtml(trimmed.utm_source),
+      utm_medium:   escapeHtml(trimmed.utm_medium),
+      utm_campaign: escapeHtml(trimmed.utm_campaign),
+      utm_term:     escapeHtml(trimmed.utm_term),
+      utm_content:  escapeHtml(trimmed.utm_content),
+    };
 
     // ── E-mail interno ──────────────────────────────────────────────────────
     const internalMailOptions = {
       from:    `"Formulário do Site" <${process.env.SMTP_EMAIL}>`,
       to:      `contato@tecnoiso.com, mclsouza1613ad@gmail.com`,
       replyTo: trimmed.email,
-      subject: `📋 Nova solicitação de ${serviceFormatted} – ${trimmed.name}`,
+      subject: `${crm.ok ? "" : "[NÃO ENTROU NO CRM] "}📋 Nova solicitação de ${trimmed.service} – ${trimmed.name}`,
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
           <div style="background: linear-gradient(135deg, #c0392b, #e74c3c); padding: 30px; border-radius: 10px 10px 0 0;">
-            <h1 style="color: white; margin: 0; font-size: 24px;">Nova Solicitação de ${serviceFormatted}</h1>
+            <h1 style="color: white; margin: 0; font-size: 24px;">Nova Solicitação de ${safe.service}</h1>
             <p style="color: rgba(255,255,255,0.85); margin: 8px 0 0;">Recebido pelo site tecnoiso.com</p>
           </div>
           <div style="background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px; border: 1px solid #eee;">
@@ -184,23 +198,23 @@ export async function POST(req: NextRequest) {
                 <td style="padding: 12px 0; border-bottom: 1px solid #eee; width: 160px;">
                   <strong style="color: #555;">👤 Nome</strong>
                 </td>
-                <td style="padding: 12px 0; border-bottom: 1px solid #eee; color: #222;">${trimmed.name}</td>
+                <td style="padding: 12px 0; border-bottom: 1px solid #eee; color: #222;">${safe.name}</td>
               </tr>
 
-              ${trimmed.company ? `
+              ${safe.company ? `
               <tr>
                 <td style="padding: 12px 0; border-bottom: 1px solid #eee;">
                   <strong style="color: #555;">🏢 Empresa</strong>
                 </td>
-                <td style="padding: 12px 0; border-bottom: 1px solid #eee; color: #222;">${trimmed.company}</td>
+                <td style="padding: 12px 0; border-bottom: 1px solid #eee; color: #222;">${safe.company}</td>
               </tr>` : ""}
 
-              ${trimmed.role ? `
+              ${safe.role ? `
               <tr>
                 <td style="padding: 12px 0; border-bottom: 1px solid #eee;">
                   <strong style="color: #555;">💼 Cargo</strong>
                 </td>
-                <td style="padding: 12px 0; border-bottom: 1px solid #eee; color: #222;">${trimmed.role}</td>
+                <td style="padding: 12px 0; border-bottom: 1px solid #eee; color: #222;">${safe.role}</td>
               </tr>` : ""}
 
               <tr>
@@ -208,7 +222,7 @@ export async function POST(req: NextRequest) {
                   <strong style="color: #555;">📧 E-mail</strong>
                 </td>
                 <td style="padding: 12px 0; border-bottom: 1px solid #eee;">
-                  <a href="mailto:${trimmed.email}" style="color: #c0392b;">${trimmed.email}</a>
+                  <a href="mailto:${safe.email}" style="color: #c0392b;">${safe.email}</a>
                 </td>
               </tr>
 
@@ -217,15 +231,15 @@ export async function POST(req: NextRequest) {
                   <strong style="color: #555;">📞 Telefone</strong>
                 </td>
                 <td style="padding: 12px 0; border-bottom: 1px solid #eee;">
-                  <a href="tel:${trimmed.phone.replace(/\D/g, "")}" style="color: #c0392b;">${trimmed.phone}</a>
+                  <a href="tel:${safe.phone.replace(/\D/g, "")}" style="color: #c0392b;">${safe.phone}</a>
                 </td>
               </tr>
 
               <tr>
                 <td style="padding: 12px 0; border-bottom: 1px solid #eee;">
-                  <strong style="color: #555;">� Página de origem</strong>
+                  <strong style="color: #555;">📄 Página de origem</strong>
                 </td>
-                <td style="padding: 12px 0; border-bottom: 1px solid #eee; color: #222;">${sourcePageFormatted}</td>
+                <td style="padding: 12px 0; border-bottom: 1px solid #eee; color: #222;">${safe.source_page}</td>
               </tr>
 
               <tr>
@@ -234,45 +248,38 @@ export async function POST(req: NextRequest) {
                 </td>
                 <td style="padding: 12px 0; border-bottom: 1px solid #eee;">
                   <span style="background:#fdecea; color:#c0392b; font-weight:700; padding:3px 10px; border-radius:4px; font-size:13px;">
-                    ${serviceFormatted}
+                    ${safe.service}
                   </span>
                 </td>
               </tr>
 
-              ${trimmed.maintenanceType ? `
-              <tr>
-                <td style="padding: 12px 0; border-bottom: 1px solid #eee;">
-                  <strong style="color: #555;">🔧 Tipo de manutenção</strong>
-                </td>
-                <td style="padding: 12px 0; border-bottom: 1px solid #eee; color: #222;">${maintenanceFormatted}</td>
-              </tr>` : ""}
 
               <tr>
                 <td style="padding: 12px 0; border-bottom: 1px solid #eee;">
                   <strong style="color: #555;">📡 Canal preferido</strong>
                 </td>
-                <td style="padding: 12px 0; border-bottom: 1px solid #eee; color: #222;">${channelsFormatted}</td>
+                <td style="padding: 12px 0; border-bottom: 1px solid #eee; color: #222;">${safe.channels}</td>
               </tr>
 
             </table>
 
-            ${trimmed.message ? `
+            ${safe.message ? `
             <div style="margin-top: 20px;">
               <strong style="color: #555;">💬 Mensagem:</strong>
               <div style="background: white; border-left: 4px solid #c0392b; padding: 16px; margin-top: 10px; border-radius: 4px; color: #333; line-height: 1.6;">
-                ${trimmed.message.replace(/\n/g, "<br>")}
+                ${safe.message.replace(/\n/g, "<br>")}
               </div>
             </div>` : ""}
 
-            ${(trimmed.utm_source || trimmed.utm_medium || trimmed.utm_campaign) ? `
+            ${(safe.utm_source || safe.utm_medium || safe.utm_campaign) ? `
             <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #eee;">
               <strong style="color: #aaa; font-size: 12px;">UTMs</strong>
               <p style="margin: 4px 0; font-size: 12px; color: #aaa;">
-                Source: ${trimmed.utm_source || "—"} &nbsp;|&nbsp;
-                Medium: ${trimmed.utm_medium || "—"} &nbsp;|&nbsp;
-                Campaign: ${trimmed.utm_campaign || "—"}
-                ${trimmed.utm_term    ? ` | Term: ${trimmed.utm_term}`       : ""}
-                ${trimmed.utm_content ? ` | Content: ${trimmed.utm_content}` : ""}
+                Source: ${safe.utm_source || "—"} &nbsp;|&nbsp;
+                Medium: ${safe.utm_medium || "—"} &nbsp;|&nbsp;
+                Campaign: ${safe.utm_campaign || "—"}
+                ${safe.utm_term    ? ` | Term: ${safe.utm_term}`       : ""}
+                ${safe.utm_content ? ` | Content: ${safe.utm_content}` : ""}
               </p>
             </div>` : ""}
 
@@ -293,7 +300,7 @@ export async function POST(req: NextRequest) {
             <p style="color: rgba(255,255,255,0.85); margin: 8px 0 0;">Obrigado por entrar em contato com a Tecnoiso</p>
           </div>
           <div style="background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px; border: 1px solid #eee;">
-            <p style="color: #333; font-size: 16px;">Olá, <strong>${trimmed.name}</strong>!</p>
+            <p style="color: #333; font-size: 16px;">Olá, <strong>${safe.name}</strong>!</p>
             <p style="color: #555; line-height: 1.6;">
               Recebemos sua solicitação e entraremos em contato pelo canal de sua preferência em breve.
               Nossa equipe responde em até <strong>1 dia útil</strong>.
@@ -301,14 +308,13 @@ export async function POST(req: NextRequest) {
 
             <div style="background: white; border: 1px solid #eee; border-radius: 8px; padding: 20px; margin: 20px 0;">
               <h3 style="color: #c0392b; margin: 0 0 16px;">Resumo do seu contato:</h3>
-              <p style="margin: 6px 0; color: #555;"><strong>Nome:</strong> ${trimmed.name}</p>
-              ${trimmed.company ? `<p style="margin: 6px 0; color: #555;"><strong>Empresa:</strong> ${trimmed.company}</p>` : ""}
-              ${trimmed.role    ? `<p style="margin: 6px 0; color: #555;"><strong>Cargo:</strong> ${trimmed.role}</p>`    : ""}
-              <p style="margin: 6px 0; color: #555;"><strong>E-mail:</strong> ${trimmed.email}</p>
-              <p style="margin: 6px 0; color: #555;"><strong>Telefone:</strong> ${trimmed.phone}</p>
-              <p style="margin: 6px 0; color: #555;"><strong>Serviço solicitado:</strong> ${serviceFormatted}</p>
-              ${trimmed.maintenanceType ? `<p style="margin: 6px 0; color: #555;"><strong>Tipo de manutenção:</strong> ${maintenanceFormatted}</p>` : ""}
-              <p style="margin: 6px 0; color: #555;"><strong>Canal preferido:</strong> ${channelsFormatted}</p>
+              <p style="margin: 6px 0; color: #555;"><strong>Nome:</strong> ${safe.name}</p>
+              ${safe.company ? `<p style="margin: 6px 0; color: #555;"><strong>Empresa:</strong> ${safe.company}</p>` : ""}
+              ${safe.role    ? `<p style="margin: 6px 0; color: #555;"><strong>Cargo:</strong> ${safe.role}</p>`    : ""}
+              <p style="margin: 6px 0; color: #555;"><strong>E-mail:</strong> ${safe.email}</p>
+              <p style="margin: 6px 0; color: #555;"><strong>Telefone:</strong> ${safe.phone}</p>
+              <p style="margin: 6px 0; color: #555;"><strong>Serviço solicitado:</strong> ${safe.service}</p>
+              <p style="margin: 6px 0; color: #555;"><strong>Canal preferido:</strong> ${safe.channels}</p>
             </div>
 
             <p style="color: #555; line-height: 1.6;">
@@ -326,39 +332,26 @@ export async function POST(req: NextRequest) {
       `,
     };
 
-    // ── Envio paralelo: e-mails + webhook Goalfy ────────────────────────────
-    await Promise.all([
+    const [internalMail, clientMail] = await Promise.allSettled([
       transporter.sendMail(internalMailOptions),
       transporter.sendMail(clientMailOptions),
-      fetch("https://flow.goalfy.com.br/automations/v1/cc37d63a-d1ff-424a-a18d-6b81332b4fe9/hooks/catch/", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          nome:            trimmed.name,
-          email:           trimmed.email,
-          telefone:        trimmed.phone,
-          empresa:         trimmed.company,
-          cargo:           trimmed.role,
-          servico:         serviceFormatted,
-          tipo_manutencao: maintenanceFormatted,
-          canal_preferido: channelsFormatted,
-          mensagem:        trimmed.message,
-          pagina_origem:   trimmed.source_page || "",
-          origem:          trimmed.origem || "site",
-          utm_source:      trimmed.utm_source,
-          utm_medium:      trimmed.utm_medium,
-          utm_campaign:    trimmed.utm_campaign,
-          utm_term:        trimmed.utm_term,
-          utm_content:     trimmed.utm_content,
-        }),
-      }),
     ]);
+    if (internalMail.status === "rejected") console.error("E-mail interno não enviado:", internalMail.reason);
+    if (clientMail.status === "rejected") console.error("E-mail de confirmação não enviado:", clientMail.reason);
+
+    // O contato só conta como recebido se chegou a pelo menos um lugar da empresa.
+    if (!crm.ok && internalMail.status === "rejected") {
+      return NextResponse.json(
+        { success: false, error: "Não conseguimos registrar o seu contato. Tente novamente ou ligue para (47) 3438-3175." },
+        { status: 502 }
+      );
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Erro ao enviar e-mail:", error);
+    console.error("Erro no formulário de orçamento:", error);
     return NextResponse.json(
-      { success: false, error: "Erro interno ao enviar e-mail." },
+      { success: false, error: "Erro interno. Tente novamente ou ligue para (47) 3438-3175." },
       { status: 500 }
     );
   }

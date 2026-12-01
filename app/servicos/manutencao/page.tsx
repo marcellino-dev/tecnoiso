@@ -1,49 +1,20 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import {
-  ArrowLeft, ArrowRight, CheckCircle2, MessageCircle,
-  Lock, ChevronDown, MapPin, Phone, Mail, Clock,
-  Wrench, Shield, Zap, TrendingUp, Settings, BarChart3,
-  Timer, Calendar, FileText, Instagram, Linkedin,
-  ClipboardList, Activity,
+  ArrowLeft, ArrowRight, CheckCircle2, MapPin, Phone, Mail, Clock, Wrench,
+  Shield, Zap, TrendingUp, Settings, BarChart3, Timer, Calendar, FileText,
+  Instagram, Linkedin, ClipboardList, Activity,
 } from "lucide-react";
 import Link from "next/link";
 import DeveloperSignature from "@/components/DeveloperSignature";
-import { getUtmParams } from "@/lib/utm";
+import QuoteForm from "@/components/QuoteForm";
 /* ─── Constants ─────────────────────────────────────────────────────── */
-const WA_NUM          = "4734401719";
-const WA_BASE         = `https://wa.me/${WA_NUM}`;
-const WA_ESPECIALISTA = `${WA_BASE}?text=Olá%2C%20gostaria%20de%20falar%20sobre%20manutenção%20industrial`;
 
 /* ─── Styles ─────────────────────────────────────────────────────────── */
 const raj: React.CSSProperties = {
   fontFamily: "var(--font-rajdhani, 'Rajdhani', sans-serif)",
   fontWeight: 700,
-};
-
-const inputBase: React.CSSProperties = {
-  width: "100%",
-  height: 44,
-  background: "rgba(255,255,255,0.05)",
-  border: "1.5px solid rgba(255,255,255,0.1)",
-  borderRadius: 8,
-  padding: "0 14px",
-  fontSize: 14,
-  color: "#fff",
-  outline: "none",
-  transition: "border-color 0.2s",
-  boxSizing: "border-box",
-};
-
-const labelBase: React.CSSProperties = {
-  display: "block",
-  fontSize: 11,
-  fontWeight: 700,
-  color: "#666",
-  letterSpacing: "0.1em",
-  textTransform: "uppercase",
-  marginBottom: 8,
 };
 
 /* ─── Data ───────────────────────────────────────────────────────────── */
@@ -361,101 +332,9 @@ function InstrumentosSection() {
 }
 
 /* ─── Channel options ────────────────────────────────────────────────── */
-const CHANNEL_OPTIONS = [
-  { id: "whatsapp_text",  label: "WhatsApp mensagem", icon: MessageCircle },
-  { id: "whatsapp_voice", label: "WhatsApp voz",      icon: Phone },
-  { id: "email",          label: "E-mail",            icon: Mail },
-  { id: "phone_call",     label: "Ligação telefônica", icon: Phone },
-] as const;
-
 /* ─── Maintenance type options ───────────────────────────────────────── */
-const MAINTENANCE_OPTIONS = [
-  { value: "",            label: "Selecione o tipo de manutenção" },
-  { value: "preventiva",  label: "Manutenção Preventiva" },
-  { value: "corretiva",   label: "Manutenção Corretiva" },
-  { value: "preditiva",   label: "Manutenção Preditiva" },
-] as const;
-
 /* ─── Orçamento Form ─────────────────────────────────────────────────── */
 function OrcamentoSection({ formRef }: { formRef: React.RefObject<HTMLElement> }) {
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [selectedChannels, setSelectedChannels] = useState<string[]>([]);
-  const [formData, setFormData] = useState({
-    name: "", company: "", role: "", phone: "", email: "",
-    message: "", maintenanceType: "",
-  });
-
-  const FOCUS_COLOR = "#F22020";
-
-  const toggleChannel = (id: string) =>
-    setSelectedChannels(prev =>
-      prev.includes(id) ? prev.filter(c => c !== id) : [...prev, id]
-    );
-
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
-  ) => setFormData(p => ({ ...p, [e.target.name]: e.target.value }));
-
-  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const d = e.target.value.replace(/\D/g, "").slice(0, 11);
-    let m = "";
-    if (d.length <= 2)       m = `(${d}`;
-    else if (d.length <= 6)  m = `(${d.slice(0,2)}) ${d.slice(2)}`;
-    else if (d.length <= 10) m = `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`;
-    else                     m = `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7,11)}`;
-    setFormData(p => ({ ...p, phone: m }));
-  };
-
-  const fp = {
-    onFocus: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
-      (e.currentTarget.style.borderColor = FOCUS_COLOR),
-    onBlur: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
-      (e.currentTarget.style.borderColor = "rgba(255,255,255,0.1)"),
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSubmitting(true);
-
-    const utmPayload = getUtmParams();
-
-    try {
-      const res = await fetch("/api/send-quote", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name:            formData.name,
-          company:         formData.company,
-          role:            formData.role,
-          email:           formData.email,
-          phone:           formData.phone,
-          service:         "Manutenção & Calibração",
-          channels:        selectedChannels.join(", "),
-          message:         formData.message,
-          maintenanceType: formData.maintenanceType,
-          origem:          "manutencao",
-          source_page:     window.location.pathname,
-          utm_source:      utmPayload.utm_source,
-          utm_medium:      utmPayload.utm_medium,
-          utm_campaign:    utmPayload.utm_campaign,
-          utm_term:        utmPayload.utm_term,
-          utm_content:     utmPayload.utm_content,
-        }),
-      });
-
-      const data = await res.json();
-      if (data.success) {
-        window.location.href = "/obrigado";
-      } else {
-        alert(data.error ?? "Erro ao enviar. Tente novamente.");
-        setIsSubmitting(false);
-      }
-    } catch {
-      alert("Erro de conexão. Tente novamente.");
-      setIsSubmitting(false);
-    }
-  };
-
   const bullets = [
     "Atendimento técnico especializado",
     "Plano integrado de manutenção e calibração",
@@ -513,166 +392,7 @@ function OrcamentoSection({ formRef }: { formRef: React.RefObject<HTMLElement> }
         }}>
           <div style={{ height: 3, background: "#F22020" }} />
           <div style={{ padding: "36px" }}>
-            <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-
-              {/* Nome + Empresa */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-                <div>
-                  <label style={labelBase}>Nome <span style={{ color: FOCUS_COLOR }}>*</span></label>
-                  <input
-                    name="name" required
-                    value={formData.name} onChange={handleChange}
-                    placeholder="Seu nome completo"
-                    style={inputBase} {...fp}
-                  />
-                </div>
-                <div>
-                  <label style={labelBase}>Empresa</label>
-                  <input
-                    name="company"
-                    value={formData.company} onChange={handleChange}
-                    placeholder="Nome da empresa"
-                    style={inputBase} {...fp}
-                  />
-                </div>
-              </div>
-
-              {/* Cargo */}
-              <div>
-                <label style={labelBase}>Cargo</label>
-                <input
-                  name="role"
-                  value={formData.role} onChange={handleChange}
-                  placeholder="Seu cargo"
-                  style={inputBase} {...fp}
-                />
-              </div>
-
-              {/* Telefone + Email */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-                <div>
-                  <label style={labelBase}>Telefone <span style={{ color: FOCUS_COLOR }}>*</span></label>
-                  <input
-                    name="phone" required
-                    value={formData.phone} onChange={handlePhoneChange}
-                    placeholder="(47) 99999-9999"
-                    style={inputBase} {...fp}
-                  />
-                </div>
-                <div>
-                  <label style={labelBase}>E-mail <span style={{ color: FOCUS_COLOR }}>*</span></label>
-                  <input
-                    name="email" type="email" required
-                    value={formData.email} onChange={handleChange}
-                    placeholder="seu@email.com"
-                    style={inputBase} {...fp}
-                  />
-                </div>
-              </div>
-
-              {/* Tipo de Manutenção */}
-              <div>
-                <label style={labelBase}>Tipo de Manutenção</label>
-                <div style={{ position: "relative" }}>
-                  <select
-                    name="maintenanceType"
-                    value={formData.maintenanceType}
-                    onChange={handleChange}
-                    style={{
-                      ...inputBase,
-                      appearance: "none",
-                      WebkitAppearance: "none",
-                      cursor: "pointer",
-                      paddingRight: 40,
-                      color: formData.maintenanceType ? "#fff" : "#555",
-                    }}
-                    {...fp}
-                  >
-                    {MAINTENANCE_OPTIONS.map(opt => (
-                      <option
-                        key={opt.value} value={opt.value}
-                        style={{ background: "#1a1a1a", color: opt.value ? "#fff" : "#777" }}
-                      >
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown style={{
-                    position: "absolute", right: 14, top: "50%",
-                    transform: "translateY(-50%)",
-                    width: 15, height: 15, color: "#555",
-                    pointerEvents: "none",
-                  }} />
-                </div>
-              </div>
-
-              {/* Canal preferido */}
-              <div>
-                <label style={labelBase}>Canal preferido de atendimento</label>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                  {CHANNEL_OPTIONS.map(({ id, label, icon: Icon }) => {
-                    const active = selectedChannels.includes(id);
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => toggleChannel(id)}
-                        style={{
-                          display: "flex", alignItems: "center", gap: 10,
-                          padding: "11px 14px", borderRadius: 8, cursor: "pointer",
-                          fontSize: 13, fontWeight: 500, textAlign: "left",
-                          background: active ? "rgba(242,34,32,0.12)" : "rgba(255,255,255,0.04)",
-                          border: `1.5px solid ${active ? "#F22020" : "rgba(255,255,255,0.1)"}`,
-                          color: active ? "#fff" : "#888",
-                          transition: "all 0.15s",
-                        }}
-                      >
-                        <Icon style={{ width: 15, height: 15, color: active ? "#F22020" : "#555", flexShrink: 0 }} />
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Mensagem */}
-              <div>
-                <label style={labelBase}>Descreva os equipamentos e a criticidade da operação</label>
-                <textarea
-                  name="message"
-                  value={formData.message} onChange={handleChange}
-                  placeholder="Ex: 12 manômetros de pressão, 4 balanças industriais, linha de produção contínua..."
-                  style={{ ...inputBase, height: "auto", minHeight: 100, padding: "12px 14px", resize: "none" }}
-                  {...fp}
-                />
-              </div>
-
-              {/* Submit */}
-              <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  style={{
-                    display: "inline-flex", alignItems: "center", gap: 8,
-                    background: isSubmitting ? "#a01010" : FOCUS_COLOR,
-                    color: "#fff", fontWeight: 700, fontSize: 13,
-                    padding: "13px 28px", borderRadius: 8, border: "none",
-                    cursor: isSubmitting ? "not-allowed" : "pointer",
-                    letterSpacing: "0.05em", textTransform: "uppercase",
-                    opacity: isSubmitting ? 0.75 : 1,
-                  }}
-                >
-                  {isSubmitting
-                    ? "Enviando..."
-                    : <><span>Quero meu Plano de Manutenção</span> <ArrowRight style={{ width: 16, height: 16 }} /></>
-                  }
-                </button>
-                <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "#555" }}>
-                  <Lock style={{ width: 12, height: 12 }} /> Seus dados estão seguros
-                </span>
-              </div>
-
-            </form>
+            <QuoteForm defaultService="Manutenção" />
           </div>
         </div>
       </div>
@@ -760,7 +480,6 @@ function PageFooter() {
     </footer>
   );
 }
-
 
 /* ─── Main Page ──────────────────────────────────────────────────────── */
 export default function ManutencaoPage() {

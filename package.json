@@ -8,6 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "jest",
+    "test:update": "jest --runInBand --forceExit __tests__/update-flows.test.ts __tests__/crmWebhook.test.ts",
+    "validate:update": "npm run test:update && npm run build",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage"
   },

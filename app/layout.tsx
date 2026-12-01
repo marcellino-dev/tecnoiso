@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { Toaster } from "sonner";
 import WhatsAppScript from "@/components/WhatsAppScript";
+import UtmCapture from "@/components/UtmCapture";
 import CookieBanner from "@/components/CookieBanner";
 import Analytics from "@/components/Analytics";
 import { IntroProvider } from "@/lib/introContext";
@@ -96,6 +97,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </div>
 
         <Analytics />
+        <UtmCapture />
         <WhatsAppScript />
         <Toaster richColors position="top-right" />
 

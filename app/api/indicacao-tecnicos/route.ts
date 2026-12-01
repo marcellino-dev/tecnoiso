@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 import { checkIsBot } from "@/lib/botDetection";
+import { sendToCrm } from "@/lib/crmWebhook";
+import { formatSourcePage } from "@/lib/quoteForm";
 
 interface IndicacaoTecnicoBody {
   tecnico: string;
@@ -15,6 +17,7 @@ interface IndicacaoTecnicoBody {
   descricao: string;
   arquivo_url?: string;
   arquivos_urls?: string;
+  source_page?: string;
   utm_source?: string;
   utm_medium?: string;
   utm_campaign?: string;
@@ -50,17 +53,8 @@ function validateBody(body: IndicacaoTecnicoBody): string | null {
   return null;
 }
 
-const WEBHOOK =
-  "https://flow.goalfy.com.br/automations/v1/95f28601-3567-4250-bb72-66b678d5857e/hooks/catch/";
-
-// Timeout para fetch (10 segundos)
-const FETCH_TIMEOUT_MS = 10000;
-
-function createAbortController(): AbortController {
-  const controller = new AbortController();
-  setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  return controller;
-}
+// Tempo máximo da função na Vercel, em segundos: dá folga para o CRM e o e-mail responderem.
+export const maxDuration = 30;
 
 export async function POST(req: NextRequest) {
   try {
@@ -100,7 +94,13 @@ export async function POST(req: NextRequest) {
     }
 
    
-    const botCheck = checkIsBot(req.headers, body);
+    const botCheck = checkIsBot(req.headers, {
+      name: body.nome_contato,
+      email: body.email,
+      phone: body.telefone,
+      company: body.empresa,
+      message: body.descricao,
+    });
     if (botCheck.isBot || botCheck.suspicionScore > 40) {
       console.warn(
         `⚠️ Requisição suspeita de IP ${clientIp} (score: ${botCheck.suspicionScore}):`,
@@ -135,9 +135,9 @@ export async function POST(req: NextRequest) {
     }
 
     
-    // ENVIO PARA WEBHOOK GOALFY
+    // ENVIO PARA O CRM (FLUO), PELO SERVIDOR
   
-    const goalfyPayload = {
+    const payload = {
       tecnico:           trimmed.tecnico,
       data_visita:       trimmed.data_visita,
       empresa:           trimmed.empresa,
@@ -150,6 +150,7 @@ export async function POST(req: NextRequest) {
       descricao:         trimmed.descricao,
       arquivo_url:       trimmed.arquivo_url || "",
       arquivos_urls:     trimmed.arquivos_urls || "",
+      pagina_origem:     formatSourcePage(body.source_page, req.headers.get("referer")),
       utm_source:        trimmed.utm_source,
       utm_medium:        trimmed.utm_medium,
       utm_campaign:      trimmed.utm_campaign,
@@ -160,53 +161,20 @@ export async function POST(req: NextRequest) {
       suspicionScore:    botCheck.suspicionScore,
     };
 
-    const abortController = createAbortController();
-    let resp: Response;
-    try {
-      resp = await fetch(WEBHOOK, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(goalfyPayload),
-        signal: abortController.signal,
-      });
-    } catch (fetchError) {
-      if (fetchError instanceof Error && fetchError.name === "AbortError") {
-        console.error("Timeout ao enviar lead para o Goalfy");
-        return NextResponse.json(
-          { success: false, error: "Timeout na requisição. Tente novamente." },
-          { status: 504 }
-        );
-      }
-      throw fetchError;
-    }
-
-    if (resp.status >= 500) {
-      console.error(
-        `❌ Erro no servidor Goalfy (${resp.status}): lead de ${trimmed.nome_contato}`
-      );
-      return NextResponse.json(
-        { success: false, error: "Erro ao processar no servidor de destino. Tente novamente." },
-        { status: 502 }
-      );
-    }
-
-    if (!resp.ok) {
-      console.warn(
-        ` Webhook Goalfy retornou ${resp.status}: lead ${trimmed.nome_contato} da ${trimmed.empresa}`
-      );
+    const crm = await sendToCrm(process.env.FLUO_WEBHOOK_INDICACAO, payload);
+    if (!crm.ok) {
+      console.error(`Indicação não entrou no CRM: ${crm.reason}`);
       return NextResponse.json(
         { success: false, error: "Não foi possível registrar a indicação. Tente novamente." },
         { status: 502 }
       );
     }
 
-    console.info(
-      ` Lead recebido: ${trimmed.nome_contato} (${trimmed.empresa}) de ${trimmed.telefone}`
-    );
+    console.info("Indicação recebida.");
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Erro ao enviar lead para o Goalfy:", error);
+    console.error("Erro ao enviar indicação:", error);
     return NextResponse.json(
       { success: false, error: "Erro interno ao processar sua indicação." },
       { status: 500 }

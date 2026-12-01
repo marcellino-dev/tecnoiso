@@ -1,44 +1,18 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import {
-  ArrowLeft, ArrowRight, CheckCircle2,
-  Lock, MapPin, Phone, Mail, Clock,
-  Instagram, Linkedin,
-  PackageCheck, CalendarCheck, Truck, ShieldCheck,
-  Gauge, Building2, Timer, Wrench,
-  MessageCircle, Mic, AtSign, PhoneCall,
+  ArrowLeft, CheckCircle2, MapPin, Phone, Mail, Clock, Instagram, Linkedin,
+  PackageCheck, CalendarCheck, Truck, ShieldCheck, Gauge, Building2, Timer,
+  Wrench,
 } from "lucide-react";
 import Link from "next/link";
 import DeveloperSignature from "@/components/DeveloperSignature";
+import QuoteForm from "@/components/QuoteForm";
 /* ─── Styles ─────────────────────────────────────────────────────────── */
 const raj: React.CSSProperties = {
   fontFamily: "var(--font-rajdhani, 'Rajdhani', sans-serif)",
   fontWeight: 700,
-};
-
-const inputBase: React.CSSProperties = {
-  width: "100%",
-  height: 44,
-  background: "rgba(255,255,255,0.05)",
-  border: "1.5px solid rgba(255,255,255,0.1)",
-  borderRadius: 8,
-  padding: "0 14px",
-  fontSize: 14,
-  color: "#fff",
-  outline: "none",
-  transition: "border-color 0.2s",
-  boxSizing: "border-box",
-};
-
-const labelBase: React.CSSProperties = {
-  display: "block",
-  fontSize: 11,
-  fontWeight: 700,
-  color: "#666",
-  letterSpacing: "0.1em",
-  textTransform: "uppercase",
-  marginBottom: 8,
 };
 
 /* ─── Data ───────────────────────────────────────────────────────────── */
@@ -97,12 +71,6 @@ const labMovelItems = [
     title: "Equipe técnica completa",
     desc: "Técnicos especializados acompanham o veículo, com instrumentação e padrões rastreáveis.",
   },
-];
-
-const tiposServico = [
-  "Coleta e entrega no laboratório TECNOISO",
-  "Calibração in loco com laboratório móvel",
-  "Coleta + calibração in loco (combinado)",
 ];
 
 const contactItems = [
@@ -304,78 +272,6 @@ function LabMovelSection() {
 
 /* ─── Formulário ─────────────────────────────────────────────────────── */
 function FormSection({ formRef }: { formRef: React.RefObject<HTMLElement> }) {
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [selectedCanal, setSelectedCanal] = useState("");
-  const [tipoServico, setTipoServico] = useState(tiposServico[0]);
-  const [formData, setFormData] = useState({
-    name: "", company: "", role: "", phone: "", email: "", message: "",
-  });
-
-  const FOCUS_COLOR = "#F22020";
-
-  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const d = e.target.value.replace(/\D/g, "").slice(0, 11);
-    let m = "";
-    if (d.length <= 2)  m = `(${d}`;
-    else if (d.length <= 6) m = `(${d.slice(0,2)}) ${d.slice(2)}`;
-    else if (d.length <= 10) m = `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`;
-    else m = `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7,11)}`;
-    setFormData(p => ({ ...p, phone: m }));
-  };
-
-  const fp = {
-    onFocus: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-      (e.currentTarget.style.borderColor = FOCUS_COLOR),
-    onBlur: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-      (e.currentTarget.style.borderColor = "rgba(255,255,255,0.1)"),
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSubmitting(true);
-    try {
-      const canalLabels: Record<string, string> = {
-        "whatsapp-texto": "WhatsApp mensagem",
-        "whatsapp-voz":   "WhatsApp voz",
-        "email":          "E-mail",
-        "ligacao":        "Ligação telefônica",
-      };
-      const res = await fetch("/api/send-quote", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name:        formData.name,
-          company:     formData.company,
-          role:        formData.role,
-          email:       formData.email,
-          phone:       formData.phone,
-          service:     `Suporte Logístico — ${tipoServico}`,
-          channels:    selectedCanal ? canalLabels[selectedCanal] : "",
-          message:     formData.message,
-          origem:      "logistica",
-          source_page: window.location.pathname,
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        window.location.href = "/obrigado";
-      } else {
-        alert(data.error || "Erro ao enviar. Tente novamente.");
-        setIsSubmitting(false);
-      }
-    } catch {
-      alert("Erro de conexão. Tente novamente.");
-      setIsSubmitting(false);
-    }
-  };
-
-  const canalOptions = [
-    { value: "whatsapp-texto", label: "WhatsApp mensagem", icon: MessageCircle },
-    { value: "whatsapp-voz",  label: "WhatsApp voz",      icon: Mic },
-    { value: "email",         label: "E-mail",             icon: AtSign },
-    { value: "ligacao",       label: "Ligação telefônica", icon: PhoneCall },
-  ];
-
   return (
     <section ref={formRef} id="solicitar" style={{
       background: "#0D0D0D", padding: "72px 24px", scrollMarginTop: 80,
@@ -398,131 +294,7 @@ function FormSection({ formRef }: { formRef: React.RefObject<HTMLElement> }) {
         }}>
           <div style={{ height: 3, background: "#F22020" }} />
           <div style={{ padding: "36px" }}>
-            <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-              {/* Nome */}
-              <div>
-                <label style={labelBase}>Nome <span style={{ color: FOCUS_COLOR }}>*</span></label>
-                <input value={formData.name} onChange={e => setFormData(p => ({ ...p, name: e.target.value }))}
-                  placeholder="Seu nome completo" required style={inputBase} {...fp} />
-              </div>
-              {/* Empresa */}
-              <div>
-                <label style={labelBase}>Empresa</label>
-                <input value={formData.company} onChange={e => setFormData(p => ({ ...p, company: e.target.value }))}
-                  placeholder="Nome da empresa" style={inputBase} {...fp} />
-              </div>
-              {/* Cargo */}
-              <div>
-                <label style={labelBase}>Cargo</label>
-                <input value={formData.role} onChange={e => setFormData(p => ({ ...p, role: e.target.value }))}
-                  placeholder="Seu cargo" style={inputBase} {...fp} />
-              </div>
-              {/* Telefone + Email */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-                <div>
-                  <label style={labelBase}>Telefone <span style={{ color: FOCUS_COLOR }}>*</span></label>
-                  <input value={formData.phone} onChange={handlePhoneChange}
-                    placeholder="(47) 99999-9999" required style={inputBase} {...fp} />
-                </div>
-                <div>
-                  <label style={labelBase}>E-mail <span style={{ color: FOCUS_COLOR }}>*</span></label>
-                  <input type="email" value={formData.email} onChange={e => setFormData(p => ({ ...p, email: e.target.value }))}
-                    placeholder="seu@email.com" required style={inputBase} {...fp} />
-                </div>
-              </div>
-
-              {/* Tipo de serviço */}
-              <div>
-                <label style={labelBase}>Tipo de serviço</label>
-                <select
-                  value={tipoServico}
-                  onChange={e => setTipoServico(e.target.value)}
-                  style={{
-                    ...inputBase,
-                    cursor: "pointer",
-                    appearance: "none",
-                    backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")`,
-                    backgroundRepeat: "no-repeat",
-                    backgroundPosition: "right 14px center",
-                    paddingRight: 36,
-                  }}
-                  onFocus={e => (e.currentTarget.style.borderColor = FOCUS_COLOR)}
-                  onBlur={e => (e.currentTarget.style.borderColor = "rgba(255,255,255,0.1)")}
-                >
-                  {tiposServico.map(t => (
-                    <option key={t} value={t} style={{ background: "#1a1a1a", color: "#fff" }}>{t}</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Canal preferido */}
-              <div>
-                <label style={labelBase}>Canal preferido de atendimento</label>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                  {canalOptions.map(opt => {
-                    const Icon = opt.icon;
-                    const selected = selectedCanal === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => setSelectedCanal(opt.value)}
-                        style={{
-                          display: "flex", alignItems: "center", gap: 10,
-                          background: selected ? "rgba(242,32,32,0.12)" : "rgba(255,255,255,0.04)",
-                          border: selected ? "1.5px solid #F22020" : "1.5px solid rgba(255,255,255,0.1)",
-                          borderRadius: 10, padding: "12px 14px",
-                          cursor: "pointer", textAlign: "left",
-                          transition: "all 0.18s",
-                        }}
-                      >
-                        <div style={{
-                          width: 32, height: 32, borderRadius: 8, flexShrink: 0,
-                          background: selected ? "rgba(242,32,32,0.2)" : "rgba(255,255,255,0.06)",
-                          display: "flex", alignItems: "center", justifyContent: "center",
-                          transition: "background 0.18s",
-                        }}>
-                          <Icon style={{ width: 16, height: 16, color: selected ? "#F22020" : "#888" }} />
-                        </div>
-                        <span style={{
-                          fontSize: 13, fontWeight: 600,
-                          color: selected ? "#fff" : "#888",
-                          transition: "color 0.18s",
-                        }}>
-                          {opt.label}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Mensagem */}
-              <div>
-                <label style={labelBase}>Endereço da coleta, equipamentos e prazo desejado</label>
-                <textarea value={formData.message} onChange={e => setFormData(p => ({ ...p, message: e.target.value }))}
-                  placeholder="Ex: Rua das Indústrias, 500 — Joinville/SC. Preciso coletar 4 medidores de vazão para calibração. Prazo: até 15 dias."
-                  style={{ ...inputBase, height: "auto", minHeight: 100, padding: "12px 14px", resize: "none" }} {...fp} />
-              </div>
-
-              {/* Submit */}
-              <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
-                <button type="submit" disabled={isSubmitting} style={{
-                  display: "inline-flex", alignItems: "center", gap: 8,
-                  background: isSubmitting ? "#a01010" : FOCUS_COLOR,
-                  color: "#fff", fontWeight: 700, fontSize: 13,
-                  padding: "13px 28px", borderRadius: 8, border: "none",
-                  cursor: isSubmitting ? "not-allowed" : "pointer",
-                  letterSpacing: "0.05em", textTransform: "uppercase",
-                  opacity: isSubmitting ? 0.75 : 1,
-                }}>
-                  {isSubmitting ? "Enviando..." : <>Solicitar Coleta ou Visita <ArrowRight style={{ width: 16, height: 16 }} /></>}
-                </button>
-                <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "#555" }}>
-                  <Lock style={{ width: 12, height: 12 }} /> Seus dados estão seguros
-                </span>
-              </div>
-            </form>
+            <QuoteForm defaultService="Suporte Logístico" />
           </div>
         </div>
 

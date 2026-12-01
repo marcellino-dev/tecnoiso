@@ -1,54 +1,21 @@
 "use client";
 
-import { useRef, useState, useEffect } from "react";
+import { useRef } from "react";
 import {
-  ArrowLeft, ArrowRight, CheckCircle2,
-  Lock, MapPin, Phone, Mail, Clock,
-  BarChart3, Bell, FileText, History,
-  Target, ShieldCheck, Layers, ClipboardList,
-  Instagram, Linkedin, Loader2,
-  MessageCircle, Mic,
+  ArrowLeft, ArrowRight, CheckCircle2, MapPin, Phone, Mail, Clock, BarChart3,
+  Bell, FileText, History, Target, ShieldCheck, Layers, ClipboardList,
+  Instagram, Linkedin,
 } from "lucide-react";
 import Link from "next/link";
-import { toast } from "sonner";
 import DevServer from "next/dist/server/dev/next-dev-server";
 import DeveloperSignature from "@/components/DeveloperSignature";
-import { getUtmParams } from "@/lib/utm";
+import QuoteForm from "@/components/QuoteForm";
 /* ─── Constants ─────────────────────────────────────────────────────── */
 const RED      = "#F22020";
-const RED_DARK = "#a01010";
-const BLUR_BG  = "rgba(255,255,255,0.05)";
-const BORDER   = "rgba(255,255,255,0.10)";
-
 /* ─── Styles ─────────────────────────────────────────────────────────── */
 const raj: React.CSSProperties = {
   fontFamily: "var(--font-rajdhani, 'Rajdhani', sans-serif)",
   fontWeight: 700,
-};
-
-const inputBase: React.CSSProperties = {
-  width: "100%",
-  height: 44,
-  background: BLUR_BG,
-  border: `1.5px solid ${BORDER}`,
-  borderRadius: 8,
-  padding: "0 14px",
-  fontSize: 14,
-  color: "#fff",
-  outline: "none",
-  transition: "border-color 0.2s",
-  boxSizing: "border-box",
-  fontFamily: "inherit",
-};
-
-const labelBase: React.CSSProperties = {
-  display: "block",
-  fontSize: 11,
-  fontWeight: 700,
-  color: "#666",
-  letterSpacing: "0.1em",
-  textTransform: "uppercase",
-  marginBottom: 8,
 };
 
 /* ─── Data ───────────────────────────────────────────────────────────── */
@@ -106,15 +73,6 @@ const socialLinks = [
 const services = ["Calibração", "Certificação", "Manutenção", "Treinamentos"];
 
 /* ─── Canal preferido ──────────────────────────────────────────────── */
-type Channel = "whatsapp_text" | "whatsapp_voice" | "email" | "phone_call";
-
-const CHANNELS: { id: Channel; label: string; Icon: React.ElementType }[] = [
-  { id: "whatsapp_text",  label: "WhatsApp mensagem", Icon: MessageCircle },
-  { id: "whatsapp_voice", label: "WhatsApp voz",      Icon: Mic          },
-  { id: "email",          label: "E-mail",             Icon: Mail         },
-  { id: "phone_call",     label: "Ligação telefônica", Icon: Phone        },
-];
-
 /* ─── Mock Dashboard ─────────────────────────────────────────────────── */
 const mockInstruments = [
   { id: "PT-100 #4521",      area: "Caldeira A",  date: "12/08/2026", status: "ok"      },
@@ -443,116 +401,6 @@ function BeneficiosSection() {
 
 /* ─── Form Section ───────────────────────────────────────────────────── */
 function FormSection({ formRef }: { formRef: React.RefObject<HTMLElement> }) {
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [formData, setFormData] = useState({
-    name:        "",
-    company:     "",
-    role:        "",
-    phone:       "",
-    email:       "",
-    instruments: "Até 50 instrumentos",
-    channels:    [] as Channel[],
-    message:     "",
-  });
-  const [utms, setUtms] = useState({
-    utm_source: "", utm_medium: "", utm_campaign: "", utm_term: "", utm_content: "",
-  });
-
-  useEffect(() => {
-    const p = getUtmParams();
-    setUtms({
-      utm_source:   p.utm_source,
-      utm_medium:   p.utm_medium,
-      utm_campaign: p.utm_campaign,
-      utm_term:     p.utm_term,
-      utm_content:  p.utm_content,
-    });
-  }, []);
-
-  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const d = e.target.value.replace(/\D/g, "").slice(0, 11);
-    let m = "";
-    if (d.length === 0)      m = "";
-    else if (d.length <= 2)  m = `(${d}`;
-    else if (d.length <= 6)  m = `(${d.slice(0, 2)}) ${d.slice(2)}`;
-    else if (d.length <= 10) m = `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
-    else                     m = `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7, 11)}`;
-    setFormData(p => ({ ...p, phone: m }));
-  };
-
-  const toggleChannel = (id: Channel) =>
-    setFormData(p => ({
-      ...p,
-      channels: p.channels.includes(id)
-        ? p.channels.filter(c => c !== id)
-        : [...p.channels, id],
-    }));
-
-  const fp = {
-    onFocus: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
-      (e.currentTarget.style.borderColor = RED),
-    onBlur: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
-      (e.currentTarget.style.borderColor = BORDER),
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    const t = {
-      name:     formData.name.trim(),
-      company:  formData.company.trim(),
-      role:     formData.role.trim(),
-      email:    formData.email.trim(),
-      phone:    formData.phone.trim(),
-      // "service" é o campo genérico que a API já aceita — usamos para registrar o contexto
-      service:  `Gerenciamento Metrológico — ${formData.instruments}`,
-      channels: formData.channels.join(", "),
-      message:  formData.message.trim(),
-    };
-
-    if (!t.name || !t.email || !t.phone) {
-      toast.error("Por favor, preencha todos os campos obrigatórios."); return;
-    }
-    if (t.name.length < 2) {
-      toast.error("Nome deve ter pelo menos 2 caracteres."); return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t.email)) {
-      toast.error("E-mail inválido."); return;
-    }
-    if (t.phone.replace(/\D/g, "").length < 10) {
-      toast.error("Telefone inválido."); return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      const utmPayload = getUtmParams();
-      const res = await fetch("/api/send-quote", {
-        method:  "POST",
-        headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({
-          ...t,
-          ...utmPayload,
-          origem:      "gerenciamento",
-          source_page: window.location.pathname,
-        }),
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setFormData({
-          name: "", company: "", role: "", phone: "", email: "",
-          instruments: "Até 50 instrumentos", channels: [], message: "",
-        });
-        window.location.href = "/obrigado";
-      } else {
-        throw new Error(data.error || "Erro ao enviar");
-      }
-    } catch {
-      toast.error("Erro ao enviar. Tente novamente ou ligue para nós.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
   return (
     <section
       ref={formRef}
@@ -579,167 +427,7 @@ function FormSection({ formRef }: { formRef: React.RefObject<HTMLElement> }) {
         }}>
           <div style={{ height: 3, background: RED }} />
           <div style={{ padding: "36px" }}>
-            <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-
-              {/* Nome */}
-              <div>
-                <label style={labelBase}>Nome <span style={{ color: RED }}>*</span></label>
-                <input
-                  value={formData.name}
-                  onChange={e => setFormData(p => ({ ...p, name: e.target.value }))}
-                  placeholder="Seu nome completo"
-                  maxLength={100} autoComplete="name" disabled={isSubmitting}
-                  style={inputBase} {...fp}
-                />
-              </div>
-
-              {/* Empresa */}
-              <div>
-                <label style={labelBase}>Empresa</label>
-                <input
-                  value={formData.company}
-                  onChange={e => setFormData(p => ({ ...p, company: e.target.value }))}
-                  placeholder="Nome da empresa"
-                  maxLength={200} autoComplete="organization" disabled={isSubmitting}
-                  style={inputBase} {...fp}
-                />
-              </div>
-
-              {/* Cargo */}
-              <div>
-                <label style={labelBase}>Cargo</label>
-                <input
-                  value={formData.role}
-                  onChange={e => setFormData(p => ({ ...p, role: e.target.value }))}
-                  placeholder="Seu cargo"
-                  maxLength={100} autoComplete="organization-title" disabled={isSubmitting}
-                  style={inputBase} {...fp}
-                />
-              </div>
-
-              {/* Telefone + E-mail */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-                <div>
-                  <label style={labelBase}>Telefone <span style={{ color: RED }}>*</span></label>
-                  <input
-                    value={formData.phone} onChange={handlePhoneChange}
-                    placeholder="(47) 99999-9999"
-                    maxLength={15} autoComplete="tel" inputMode="numeric" disabled={isSubmitting}
-                    style={inputBase} {...fp}
-                  />
-                </div>
-                <div>
-                  <label style={labelBase}>E-mail <span style={{ color: RED }}>*</span></label>
-                  <input
-                    type="email" value={formData.email}
-                    onChange={e => setFormData(p => ({ ...p, email: e.target.value }))}
-                    placeholder="seu@email.com"
-                    maxLength={254} autoComplete="email" disabled={isSubmitting}
-                    style={inputBase} {...fp}
-                  />
-                </div>
-              </div>
-
-              {/* Quantidade de instrumentos */}
-              <div>
-                <label style={labelBase}>Quantidade aproximada de instrumentos</label>
-                <select
-                  value={formData.instruments}
-                  onChange={e => setFormData(p => ({ ...p, instruments: e.target.value }))}
-                  disabled={isSubmitting}
-                  style={{ ...inputBase, cursor: "pointer", appearance: "none", WebkitAppearance: "none" }}
-                  {...fp}
-                >
-                  {[
-                    "Até 50 instrumentos",
-                    "51 a 150 instrumentos",
-                    "151 a 300 instrumentos",
-                    "Mais de 300 instrumentos",
-                    "Não sei ao certo",
-                  ].map(s => (
-                    <option key={s} value={s} style={{ background: "#1a1a1a" }}>{s}</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Canal preferido */}
-              <div>
-                <label style={labelBase}>Canal Preferido de Atendimento</label>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                  {CHANNELS.map(({ id, label, Icon }) => {
-                    const selected = formData.channels.includes(id);
-                    return (
-                      <button
-                        key={id} type="button"
-                        onClick={() => toggleChannel(id)}
-                        disabled={isSubmitting}
-                        style={{
-                          display: "flex", alignItems: "center", gap: 10,
-                          padding: "11px 14px",
-                          background: selected ? "rgba(242,32,32,0.12)" : BLUR_BG,
-                          border: `1.5px solid ${selected ? RED : BORDER}`,
-                          borderRadius: 8,
-                          color: selected ? RED : "rgba(255,255,255,0.5)",
-                          fontSize: 13, cursor: isSubmitting ? "not-allowed" : "pointer",
-                          textAlign: "left", fontFamily: "inherit",
-                          transition: "all 0.18s",
-                        }}
-                      >
-                        <Icon size={15} style={{ flexShrink: 0 }} />
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Mensagem */}
-              <div>
-                <label style={labelBase}>Descreva sua necessidade</label>
-                <textarea
-                  value={formData.message}
-                  onChange={e => setFormData(p => ({ ...p, message: e.target.value }))}
-                  placeholder="Ex: temos dificuldade em controlar os vencimentos, precisamos de relatórios para auditoria ISO..."
-                  disabled={isSubmitting} maxLength={2000} rows={4}
-                  style={{ ...inputBase, height: "auto", minHeight: 100, padding: "12px 14px", resize: "none" }}
-                  {...fp}
-                />
-              </div>
-
-              {/* Submit */}
-              <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
-                <button
-                  type="submit" disabled={isSubmitting}
-                  style={{
-                    display: "inline-flex", alignItems: "center", gap: 8,
-                    background: isSubmitting ? RED_DARK : RED,
-                    color: "#fff", fontWeight: 700, fontSize: 13,
-                    padding: "13px 28px", borderRadius: 8, border: "none",
-                    cursor: isSubmitting ? "not-allowed" : "pointer",
-                    letterSpacing: "0.05em", textTransform: "uppercase",
-                    transition: "background 0.2s",
-                    opacity: isSubmitting ? 0.75 : 1,
-                    fontFamily: "inherit",
-                  }}
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 style={{ width: 16, height: 16, animation: "spin 1s linear infinite" }} />
-                      Enviando...
-                    </>
-                  ) : (
-                    <>
-                      Quero terceirizar minha metrologia
-                      <ArrowRight style={{ width: 16, height: 16 }} />
-                    </>
-                  )}
-                </button>
-                <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "#555" }}>
-                  <Lock style={{ width: 12, height: 12 }} /> Seus dados estão seguros
-                </span>
-              </div>
-
-            </form>
+            <QuoteForm defaultService="Gerenciamento Metrológico" />
           </div>
         </div>
 

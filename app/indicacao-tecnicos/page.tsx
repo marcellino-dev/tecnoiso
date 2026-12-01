@@ -14,8 +14,11 @@ export default function IndicacaoTecnicosPage() {
       dataInput.value = new Date().toISOString().split('T')[0];
     }
 
-    // Múltiplos arquivos
-    let arquivos: { nome: string; base64: string; mime: string }[] = [];
+    // Fotos escolhidas. A url fica guardada: se o envio falhar, a foto não sobe de novo.
+    let arquivos: { nome: string; foto: Blob; url?: string }[] = [];
+    let preparando: Promise<void> = Promise.resolve();
+    const MAX_FOTOS = 10;
+    const MAX_ENVIO = 4 * 1024 * 1024; // a rota recusa acima disto (limite da Vercel)
 
     function renderArquivos() {
       const lista = document.getElementById('arquivos-lista');
@@ -30,11 +33,13 @@ export default function IndicacaoTecnicosPage() {
           '<rect x="3" y="3" width="18" height="18" rx="3" stroke="#ED1C24" stroke-width="1.7"/>' +
           '<path d="M3 15l5-5 4 4 3-3 6 6" stroke="#ED1C24" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>' +
           '</svg></div>' +
-          '<span style="flex:1;font-size:13px;color:#181818;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + arq.nome + '</span>' +
+          '<span style="flex:1;font-size:13px;color:#181818;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>' +
           '<button type="button" data-idx="' + idx + '" style="background:none;border:none;cursor:pointer;padding:4px;display:flex;align-items:center;">' +
           '<svg width="16" height="16" viewBox="0 0 24 24" fill="none">' +
           '<path d="M6 6l12 12M6 18L18 6" stroke="#AEAEB8" stroke-width="2" stroke-linecap="round"/>' +
           '</svg></button>';
+        const nome = row.querySelector('span');
+        if (nome) nome.textContent = arq.nome;
         const btn = row.querySelector('button');
         if (btn) {
           btn.addEventListener('click', function () {
@@ -50,36 +55,60 @@ export default function IndicacaoTecnicosPage() {
     if (arquivoInput) {
       arquivoInput.addEventListener('change', function (e) {
         const target = e.target as HTMLInputElement;
-        Array.from(target.files || []).forEach(function (file) {
-          if (file.size > 10 * 1024 * 1024) {
-            alert(file.name + ' é muito grande. Máximo 10 MB por arquivo.');
-            return;
-          }
-          const reader = new FileReader();
-          reader.onload = function () {
-            const result = reader.result as string;
-            const parts = result.split(',');
-            const mime = (parts[0].match(/:(.*?);/) || [])[1] || file.type;
-            arquivos.push({ nome: file.name, base64: parts[1], mime: mime });
+        const escolhidas = Array.from(target.files || []);
+        preparando = preparando.then(async function () {
+          for (const file of escolhidas) {
+            if (arquivos.length >= MAX_FOTOS) {
+              alert('Máximo de ' + MAX_FOTOS + ' fotos por indicação.');
+              break;
+            }
+            const foto = await prepararFoto(file);
+            if (foto) arquivos.push({ nome: file.name, foto });
+            else alert(file.name + ' não pôde ser usado. Envie uma foto em JPG ou PNG.');
             renderArquivos();
-          };
-          reader.readAsDataURL(file);
+          }
         });
         target.value = '';
       });
     }
 
-    // Upload imgbb
-    async function uploadImgbb(base64: string): Promise<string> {
+    // Reduz a foto no próprio aparelho: cabe no limite de envio e sai sem os dados
+    // escondidos da câmera (como o local onde foi tirada).
+    async function prepararFoto(file: File): Promise<Blob | null> {
+      if (!file.type.startsWith('image/') && !/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name)) return null;
+      try {
+        const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+        const escala = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(bitmap.width * escala));
+        canvas.height = Math.max(1, Math.round(bitmap.height * escala));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        bitmap.close();
+        const jpg = await new Promise<Blob | null>(function (ok) { canvas.toBlob(ok, 'image/jpeg', 0.85); });
+        return jpg && jpg.size <= MAX_ENVIO ? jpg : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    // Envio da foto pelo backend do próprio site
+    async function enviarFoto(foto: Blob): Promise<string> {
       const form = new FormData();
-      form.append('image', base64);
-      const resp = await fetch('https://api.imgbb.com/1/upload?key=1163d3943db5624a382e10747c1da83d', {
-        method: 'POST',
-        body: form,
-      });
-      const json = await resp.json();
-      if (json.success) return json.data.url;
-      throw new Error('Falha no upload');
+      form.append('foto', foto, 'foto.jpg');
+      const controle = new AbortController();
+      const prazo = window.setTimeout(function () { controle.abort(); }, 45000);
+      try {
+        const resp = await fetch('/api/indicacao-foto', { method: 'POST', body: form, signal: controle.signal });
+        const json = await resp.json();
+        if (resp.ok && json.success && json.url) return json.url;
+        throw new Error('Falha no envio da foto');
+      } finally {
+        window.clearTimeout(prazo);
+      }
     }
 
     // Validação
@@ -138,6 +167,7 @@ export default function IndicacaoTecnicosPage() {
     }
 
     // Submit
+    const BTN_ENVIAR = 'Enviar Lead <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M5 12h13M13 7l5 5-5 5" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     const form = document.getElementById('lead-form') as HTMLFormElement;
     if (form) {
       form.addEventListener('submit', async function (e) {
@@ -150,10 +180,14 @@ export default function IndicacaoTecnicosPage() {
         btn.innerHTML = 'Enviando… <svg width="18" height="18" viewBox="0 0 24 24" fill="none" style="animation:spin 1s linear infinite"><path d="M12 2a10 10 0 1 0 10 10" stroke="#fff" stroke-width="2.3" stroke-linecap="round"/></svg>';
         if (errBanner) errBanner.classList.remove('visible');
 
-        const urls: string[] = [];
-        for (let i = 0; i < arquivos.length; i++) {
-          try { urls.push(await uploadImgbb(arquivos[i].base64)); } catch (_) {}
+        await preparando;
+        for (const arq of arquivos) {
+          if (arq.url) continue;
+          try { arq.url = await enviarFoto(arq.foto); } catch (_) {}
         }
+        const urls = arquivos.filter(a => a.url).map(a => a.url as string);
+        const perdidas = arquivos.length - urls.length;
+        const avisoFotos = perdidas === 0 ? '' : perdidas === 1 ? '1 foto não subiu' : perdidas + ' fotos não subiram';
 
         const tecnico = (document.getElementById('tecnico') as HTMLSelectElement).value;
         const payload = {
@@ -168,7 +202,9 @@ export default function IndicacaoTecnicosPage() {
           tipo_oportunidade: (document.getElementById('tipo_oportunidade') as HTMLSelectElement).value,
           descricao:         (document.getElementById('descricao') as HTMLTextAreaElement).value,
           arquivo_url:       urls[0] || '',
-          arquivos_urls:     urls.join(', '),
+          // A falha também aparece no CRM, para a equipe pedir a foto ao técnico.
+          arquivos_urls:     urls.concat(avisoFotos ? ['(' + avisoFotos + ')'] : []).join(', '),
+          source_page:       window.location.pathname,
           utm_source:        'indicação',
           utm_medium:        'tecnico',
           utm_campaign:      tecnico,
@@ -193,6 +229,11 @@ export default function IndicacaoTecnicosPage() {
           if (resp.ok && json.success) {
             const screenForm = document.getElementById('screen-form');
             const screenSuccess = document.getElementById('screen-success');
+            const avisoEl = document.getElementById('aviso-fotos');
+            if (avisoEl) {
+              avisoEl.textContent = avisoFotos ? 'A indicação foi registrada, mas ' + avisoFotos + '. Envie direto à equipe comercial.' : '';
+              avisoEl.style.display = avisoFotos ? '' : 'none';
+            }
             if (screenForm) screenForm.style.display = 'none';
             if (screenSuccess) screenSuccess.classList.add('visible');
           } else {
@@ -201,7 +242,7 @@ export default function IndicacaoTecnicosPage() {
         } catch (_) {
           if (errBanner) errBanner.classList.add('visible');
           btn.disabled = false;
-          btn.innerHTML = 'Enviar Lead <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M5 12h13M13 7l5 5-5 5" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+          btn.innerHTML = BTN_ENVIAR;
         }
       });
     }
@@ -226,6 +267,8 @@ export default function IndicacaoTecnicosPage() {
       if (ss) ss.classList.remove('visible');
       const sf = document.getElementById('screen-form');
       if (sf) sf.style.display = '';
+      const bt = document.getElementById('btn-submit') as HTMLButtonElement;
+      if (bt) { bt.disabled = false; bt.innerHTML = BTN_ENVIAR; }
       window.scrollTo(0, 0);
     };
 
@@ -385,6 +428,7 @@ export default function IndicacaoTecnicosPage() {
           <div style={{fontWeight:700,fontSize:11,letterSpacing:'.28em',textTransform:'uppercase',color:'#ED1C24'}}>Lead enviado com sucesso!</div>
           <h2>Oportunidade<br/>registrada!</h2>
           <p>A equipe comercial já recebeu o lead e vai entrar em contato com o cliente em breve. Obrigado pela indicação!</p>
+          <p id="aviso-fotos" role="status" style={{display:'none',color:'#FFC9CB',fontWeight:700}}></p>
         </div>
         {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
         <button className="btn-nova" onClick={() => (window as any).resetForm?.()}>+ Nova indicação</button>
@@ -434,7 +478,7 @@ export default function IndicacaoTecnicosPage() {
               <select id="tecnico" required>
                 <option value="">Selecione seu nome…</option>
                 <option>Caio Vinicius de Moura</option>
-                <option>Charly K. M. Rodrigues</option>
+                <option value="Charly Kennyd Mendanha Rodrigues">Charly K. M. Rodrigues</option>
                 <option>Elenilson Lima de Freitas</option>
                 <option>João A. Fabiano Ferreira</option>
                 <option>Geyson Costa Cunha</option>
@@ -444,17 +488,17 @@ export default function IndicacaoTecnicosPage() {
                 <option>Valério Alves</option>
                 <option>Júlio Cesar Reis</option>
                 <option>Ana Paula Barboza de Lima</option>
-                <option>Bernardo F. M. Mendes</option>
+                <option value="Bernardo Felipe Milano Mendes">Bernardo F. M. Mendes</option>
                 <option>Breno Euclides Sellmer</option>
-                <option>Elizandra C. S. de Castro</option>
+                <option value="Elizandra Christina Santana de Castro">Elizandra C. S. de Castro</option>
                 <option>Isabelle Bezerra Silveira</option>
                 <option>João Marcos Gabriel</option>
                 <option>João Roberto da Silva</option>
                 <option>Luana Sousa de Oliveira</option>
-                <option>Mateus M. de Azevedo</option>
-                <option>Mylena C. de Miranda</option>
-                <option>Nicolas G. de Borba</option>
-                <option>Raiane A. de S. Baron</option>
+                <option value="Mateus Machado de Azevedo">Mateus M. de Azevedo</option>
+                <option value="Mylena Cristina de Miranda">Mylena C. de Miranda</option>
+                <option value="Nicolas Gabriel de Borba">Nicolas G. de Borba</option>
+                <option value="Raiane Aparecida de Souza Baron">Raiane A. de S. Baron</option>
                 <option>Thales Antonio Kessler</option>
                 <option>Alexandre Hyssao Hirose</option>
                 <option>Jackson Miranda Silva</option>
@@ -545,7 +589,7 @@ export default function IndicacaoTecnicosPage() {
 
             {/* UPLOAD MÚLTIPLO */}
             <div style={{display:'flex',flexDirection:'column',gap:8,marginBottom:28}}>
-              <label className="field-label">Imagens ou Vídeos</label>
+              <label className="field-label">Fotos</label>
               <label className="upload-btn" htmlFor="arquivo">
                 <div className="upload-icon">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
@@ -553,10 +597,10 @@ export default function IndicacaoTecnicosPage() {
                   </svg>
                 </div>
                 <div style={{flex:1,display:'flex',flexDirection:'column',gap:2}}>
-                  <span style={{fontWeight:700,fontSize:14,color:'#181818'}}>Adicionar foto ou vídeo</span>
-                  <span style={{fontSize:12,color:'#9A9AA4'}}>JPG, PNG, MP4 — máx. 10 MB por arquivo</span>
+                  <span style={{fontWeight:700,fontSize:14,color:'#181818'}}>Adicionar foto</span>
+                  <span style={{fontSize:12,color:'#9A9AA4'}}>JPG ou PNG, até 10 fotos</span>
                 </div>
-                <input type="file" id="arquivo" accept="image/*,video/*" multiple style={{display:'none'}} />
+                <input type="file" id="arquivo" accept="image/*" multiple style={{display:'none'}} />
               </label>
               <div id="arquivos-lista"></div>
             </div>

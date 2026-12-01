@@ -248,8 +248,127 @@
 
 .animate-scroll:hover {
   animation-play-state: paused;
-}/* Eleva o botão do WhatsApp acima do banner de cookie */
-#goalfy-whatsapp {
-  bottom: 80px !important;
-  transition: bottom 0.3s ease;
+}
+
+/* ── Formulário padrão de orçamento (components/QuoteForm.tsx) ─────────── */
+.tq-form {
+  --tq-bg: rgba(255, 255, 255, 0.05);
+  --tq-line: rgba(255, 255, 255, 0.14);
+  --tq-text: #fff;
+  --tq-label: #a3a3a3;
+  --tq-soft: rgba(255, 255, 255, 0.42);
+  --tq-chip: rgba(255, 255, 255, 0.72);
+  --tq-accent: #ff6b6b;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  text-align: left;
+  container-type: inline-size;
+}
+.tq-form.tq-light {
+  --tq-bg: #fff;
+  --tq-line: #d9dce1;
+  --tq-text: #111827;
+  --tq-label: #5f6672;
+  --tq-soft: #7c8490;
+  --tq-chip: #4b5563;
+  --tq-accent: #c01414;
+}
+.tq-form .tq-row,
+.tq-form .tq-channels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.tq-form .tq-channels { gap: 10px; }
+.tq-form label,
+.tq-form legend {
+  display: block;
+  margin: 0 0 6px;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tq-label);
+}
+.tq-form label span { color: var(--tq-accent); }
+.tq-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.tq-form input:not(.tq-hp),
+.tq-form select,
+.tq-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  font-family: inherit;
+  font-size: 16px;
+  color: var(--tq-text);
+  background-color: var(--tq-bg);
+  border: 1.5px solid var(--tq-line);
+  border-radius: 8px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.tq-form textarea { min-height: 104px; padding: 12px 14px; line-height: 1.5; resize: vertical; }
+.tq-form select { cursor: pointer; }
+.tq-form option { color: #111827; background: #fff; }
+.tq-form input::placeholder,
+.tq-form textarea::placeholder { color: var(--tq-soft); opacity: 1; }
+.tq-form input:focus,
+.tq-form select:focus,
+.tq-form textarea:focus { border-color: #f22020; }
+.tq-form button:focus-visible { outline: 2px solid var(--tq-accent); outline-offset: 2px; }
+.tq-form .tq-channels button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 8px 14px;
+  font-family: inherit;
+  font-size: 14px;
+  text-align: left;
+  color: var(--tq-chip);
+  background: var(--tq-bg);
+  border: 1.5px solid var(--tq-line);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.18s, color 0.18s, background-color 0.18s;
+}
+.tq-form .tq-channels svg { flex-shrink: 0; }
+.tq-form .tq-channels button[aria-pressed="true"] {
+  color: var(--tq-accent);
+  border-color: #f22020;
+  background: rgba(242, 32, 32, 0.1);
+}
+.tq-form .tq-hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.tq-form .tq-actions { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.tq-form .tq-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 28px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff;
+  background: #d91616;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+.tq-form .tq-submit:hover { background: #a01010; }
+.tq-form :disabled { cursor: not-allowed; opacity: 0.7; }
+.tq-form .tq-safe { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--tq-label); }
+.tq-form .tq-spin { animation: tq-spin 1s linear infinite; }
+@keyframes tq-spin { to { transform: rotate(360deg); } }
+@container (max-width: 460px) {
+  .tq-form .tq-row { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .tq-form .tq-channels button { padding: 8px 10px; font-size: 13px; }
+  .tq-form .tq-submit { width: 100%; }
 }

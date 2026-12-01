@@ -82,6 +82,11 @@ Este projeto proporcionou experiência prática em:
 * Gestão de requisitos reais de negócio
 * Boas práticas de arquitetura e manutenção de software
 
+## Validação das atualizações
+
+* `npm run test:update`: executa os testes automatizados dos fluxos atualizados, com chamadas à Fluo, SMTP e ImgBB simuladas.
+* `npm run validate:update`: executa esses testes e, em seguida, o build de produção.
+
 ## Autor
 
 Marcelino Souza

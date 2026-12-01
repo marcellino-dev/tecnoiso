@@ -1,48 +1,20 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import {
-  ArrowLeft, ArrowRight, CheckCircle2, MessageCircle,
-  Lock, ChevronDown, MapPin, Phone, Mail, Clock,
-  Shield, FileText, Users, BarChart3, Search, Wrench,
-  Flame, Box, GitBranch, Database, Instagram, Linkedin,
+  ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, MapPin, Phone, Mail,
+  Clock, Shield, FileText, Users, BarChart3, Search, Wrench, Flame, Box,
+  GitBranch, Database, Instagram, Linkedin,
 } from "lucide-react";
 import Link from "next/link";
 import DeveloperSignature from "@/components/DeveloperSignature";
-import { getUtmParams } from "@/lib/utm";
+import QuoteForm from "@/components/QuoteForm";
 /* ─── Constants ─────────────────────────────────────────────────────── */
-const WA_NUM          = "4734401719";
-const WA_BASE         = `https://wa.me/${WA_NUM}`;
-const WA_ESPECIALISTA = `${WA_BASE}?text=Olá%2C%20gostaria%20de%20falar%20sobre%20inspeção%20NR-13`;
 
 /* ─── Styles ─────────────────────────────────────────────────────────── */
 const raj: React.CSSProperties = {
   fontFamily: "var(--font-rajdhani, 'Rajdhani', sans-serif)",
   fontWeight: 700,
-};
-
-const inputBase: React.CSSProperties = {
-  width: "100%",
-  height: 44,
-  background: "rgba(255,255,255,0.05)",
-  border: "1.5px solid rgba(255,255,255,0.1)",
-  borderRadius: 8,
-  padding: "0 14px",
-  fontSize: 14,
-  color: "#fff",
-  outline: "none",
-  transition: "border-color 0.2s",
-  boxSizing: "border-box",
-};
-
-const labelBase: React.CSSProperties = {
-  display: "block",
-  fontSize: 11,
-  fontWeight: 700,
-  color: "#666",
-  letterSpacing: "0.1em",
-  textTransform: "uppercase",
-  marginBottom: 8,
 };
 
 /* ─── Data ───────────────────────────────────────────────────────────── */
@@ -427,86 +399,7 @@ function EquipamentosSection() {
 
 /* ─── Formulário ─────────────────────────────────────────────────────── */
 
-const CHANNEL_OPTIONS = [
-  { id: "whatsapp_text",  label: "WhatsApp mensagem", icon: MessageCircle },
-  { id: "whatsapp_voice", label: "WhatsApp voz",      icon: Phone },
-  { id: "email",          label: "E-mail",            icon: Mail },
-  { id: "phone_call",     label: "Ligação telefônica", icon: Phone },
-] as const;
-
 function FormSection({ formRef }: { formRef: React.RefObject<HTMLElement> }) {
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [selectedChannels, setSelectedChannels] = useState<string[]>([]);
-  const [formData, setFormData] = useState({
-    name: "", company: "", role: "", phone: "", email: "", message: "",
-  });
-
-  const FOCUS_COLOR = "#F22020";
-
-  const toggleChannel = (id: string) =>
-    setSelectedChannels(prev =>
-      prev.includes(id) ? prev.filter(c => c !== id) : [...prev, id]
-    );
-
-  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const d = e.target.value.replace(/\D/g, "").slice(0, 11);
-    let m = "";
-    if (d.length <= 2)  m = `(${d}`;
-    else if (d.length <= 6) m = `(${d.slice(0,2)}) ${d.slice(2)}`;
-    else if (d.length <= 10) m = `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`;
-    else m = `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7,11)}`;
-    setFormData(p => ({ ...p, phone: m }));
-  };
-
-  const fp = {
-    onFocus: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-      (e.currentTarget.style.borderColor = FOCUS_COLOR),
-    onBlur: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-      (e.currentTarget.style.borderColor = "rgba(255,255,255,0.1)"),
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSubmitting(true);
-
-    const utmPayload = getUtmParams();
-
-    try {
-      const res = await fetch("/api/send-quote", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name:         formData.name,
-          company:      formData.company,
-          role:         formData.role,
-          email:        formData.email,
-          phone:        formData.phone,
-          service:      "Inspeção NR-13",
-          channels:     selectedChannels.join(", "),
-          message:      formData.message,
-          origem:       "nr13",
-          source_page:  window.location.pathname,
-          utm_source:   utmPayload.utm_source,
-          utm_medium:   utmPayload.utm_medium,
-          utm_campaign: utmPayload.utm_campaign,
-          utm_term:     utmPayload.utm_term,
-          utm_content:  utmPayload.utm_content,
-        }),
-      });
-
-      const data = await res.json();
-      if (data.success) {
-        window.location.href = "/obrigado";
-      } else {
-        alert(data.error ?? "Erro ao enviar. Tente novamente.");
-        setIsSubmitting(false);
-      }
-    } catch {
-      alert("Erro de conexão. Tente novamente.");
-      setIsSubmitting(false);
-    }
-  };
-
   return (
     <section ref={formRef} id="orcamento" style={{
       background: "#0D0D0D", padding: "72px 24px", scrollMarginTop: 80,
@@ -532,134 +425,7 @@ function FormSection({ formRef }: { formRef: React.RefObject<HTMLElement> }) {
         }}>
           <div style={{ height: 3, background: "#F22020" }} />
           <div style={{ padding: "36px" }}>
-            <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-
-              {/* Nome */}
-              <div>
-                <label style={labelBase}>Nome <span style={{ color: FOCUS_COLOR }}>*</span></label>
-                <input
-                  required
-                  value={formData.name}
-                  onChange={e => setFormData(p => ({ ...p, name: e.target.value }))}
-                  placeholder="Seu nome completo"
-                  style={inputBase} {...fp}
-                />
-              </div>
-
-              {/* Empresa */}
-              <div>
-                <label style={labelBase}>Empresa</label>
-                <input
-                  value={formData.company}
-                  onChange={e => setFormData(p => ({ ...p, company: e.target.value }))}
-                  placeholder="Nome da empresa"
-                  style={inputBase} {...fp}
-                />
-              </div>
-
-              {/* Cargo */}
-              <div>
-                <label style={labelBase}>Cargo</label>
-                <input
-                  value={formData.role}
-                  onChange={e => setFormData(p => ({ ...p, role: e.target.value }))}
-                  placeholder="Seu cargo"
-                  style={inputBase} {...fp}
-                />
-              </div>
-
-              {/* Telefone + Email */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-                <div>
-                  <label style={labelBase}>Telefone <span style={{ color: FOCUS_COLOR }}>*</span></label>
-                  <input
-                    required
-                    value={formData.phone}
-                    onChange={handlePhoneChange}
-                    placeholder="(47) 99999-9999"
-                    style={inputBase} {...fp}
-                  />
-                </div>
-                <div>
-                  <label style={labelBase}>E-mail <span style={{ color: FOCUS_COLOR }}>*</span></label>
-                  <input
-                    required
-                    type="email"
-                    value={formData.email}
-                    onChange={e => setFormData(p => ({ ...p, email: e.target.value }))}
-                    placeholder="seu@email.com"
-                    style={inputBase} {...fp}
-                  />
-                </div>
-              </div>
-
-              {/* Canal preferido */}
-              <div>
-                <label style={labelBase}>Canal preferido de atendimento</label>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                  {CHANNEL_OPTIONS.map(({ id, label, icon: Icon }) => {
-                    const active = selectedChannels.includes(id);
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => toggleChannel(id)}
-                        style={{
-                          display: "flex", alignItems: "center", gap: 10,
-                          padding: "11px 14px", borderRadius: 8, cursor: "pointer",
-                          fontSize: 13, fontWeight: 500, textAlign: "left",
-                          background: active ? "rgba(242,34,32,0.12)" : "rgba(255,255,255,0.04)",
-                          border: `1.5px solid ${active ? "#F22020" : "rgba(255,255,255,0.1)"}`,
-                          color: active ? "#fff" : "#888",
-                          transition: "all 0.15s",
-                        }}
-                      >
-                        <Icon style={{ width: 15, height: 15, color: active ? "#F22020" : "#555", flexShrink: 0 }} />
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Mensagem */}
-              <div>
-                <label style={labelBase}>Descreva seus equipamentos</label>
-                <textarea
-                  value={formData.message}
-                  onChange={e => setFormData(p => ({ ...p, message: e.target.value }))}
-                  placeholder="Ex: 3 caldeiras a vapor, 300 CV, categoria C — 8 vasos de pressão, 15 bar..."
-                  style={{ ...inputBase, height: "auto", minHeight: 100, padding: "12px 14px", resize: "none" }}
-                  {...fp}
-                />
-              </div>
-
-              {/* Submit */}
-              <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  style={{
-                    display: "inline-flex", alignItems: "center", gap: 8,
-                    background: isSubmitting ? "#a01010" : FOCUS_COLOR,
-                    color: "#fff", fontWeight: 700, fontSize: 13,
-                    padding: "13px 28px", borderRadius: 8, border: "none",
-                    cursor: isSubmitting ? "not-allowed" : "pointer",
-                    letterSpacing: "0.05em", textTransform: "uppercase",
-                    opacity: isSubmitting ? 0.75 : 1,
-                  }}
-                >
-                  {isSubmitting
-                    ? "Enviando..."
-                    : <><span>Solicitar Inspeção NR-13</span> <ArrowRight style={{ width: 16, height: 16 }} /></>
-                  }
-                </button>
-                <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "#555" }}>
-                  <Lock style={{ width: 12, height: 12 }} /> Seus dados estão seguros
-                </span>
-              </div>
-
-            </form>
+            <QuoteForm defaultService="NR13" />
           </div>
         </div>
 
@@ -758,8 +524,6 @@ function PageFooter() {
     </footer>
   );
 }
-
-
 
 /* ─── Main Page ──────────────────────────────────────────────────────── */
 export default function Nr13Page() {

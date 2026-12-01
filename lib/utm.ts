@@ -43,12 +43,14 @@ export function getUtmParams(search: string = typeof window !== "undefined" ? wi
   };
 
   const stored = readStoredUtmParams();
-  const merged: UtmParams = {
-    utm_source:   current.utm_source || stored.utm_source || "",
-    utm_medium:   current.utm_medium || stored.utm_medium || "",
-    utm_campaign: current.utm_campaign || stored.utm_campaign || "",
-    utm_term:     current.utm_term || stored.utm_term || "",
-    utm_content:  current.utm_content || stored.utm_content || "",
+  // Campanha nova no endereço vale inteira: não herda pedaços da campanha anterior.
+  const fromUrl = Object.values(current).some(Boolean);
+  const merged: UtmParams = fromUrl ? current : {
+    utm_source:   stored.utm_source || "",
+    utm_medium:   stored.utm_medium || "",
+    utm_campaign: stored.utm_campaign || "",
+    utm_term:     stored.utm_term || "",
+    utm_content:  stored.utm_content || "",
   };
 
   if (typeof window !== "undefined") {
